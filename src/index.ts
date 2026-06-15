@@ -1,7 +1,6 @@
 #!/usr/bin/env node
 
 import { run } from "./cli.js";
-``;
 
 // 处理未捕获的异常
 process.on("uncaughtException", (error) => {

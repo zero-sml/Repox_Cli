@@ -1,6 +1,7 @@
 import { Command } from "commander";
 import { readdirSync, statSync } from "node:fs";
 import { join, extname } from "node:path";
+import { ScanOptionsSchema } from "../schemas/scan-options";
 
 interface ScanResult {
   totalFiles: number;
@@ -36,27 +37,30 @@ function formatBytes(bytes: number): string {
 }
 
 export function registerScanCommand(program: Command): void {
+  
   program
     .command("scan")
     .description("扫描仓库，生成项目画像")
     .argument("[dir]", "目标目录", ".")
     .option("-f, --format <format>", "输出格式 (table|json)", "table")
-    .action((dir: string, options: { format: string }) => {
-      const result: ScanResult = {
-        totalFiles: 0,
-        byExtension: {},
-        totalSize: 0,
-      };
+    .option('-e, --exclude <pattern...>', '排除模式')
+    .option("--max-depth <n>", "最大扫描深度", parseInt)
+    .action((dir: string, rawOptions: Record<string, unknown>) => {
+      const result = ScanOptionsSchema.safeParse({
+        ...rawOptions,
+        maxDepth: rawOptions.maxDepth || Number(rawOptions.maxDepth): undefined,
+      })
 
-      try {
-        scanDirectory(dir, result);
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code === "ENOENT") {
-          console.error(`错误: 目录 "${dir}" 不存在`);
-          process.exit(1);
-        }
-        throw error;
+      if(!result.success) {
+        const errors = result.error.issues
+        .map(issue => `  ${issue.path.join('.')}: ${issue.message}`)
+        .join('\n')
+        console.error(`参数校验失败:\n${errors}`)
+        process.exit(2)
       }
+
+      const options = result.data
+      performScan(dir, options);
 
       if (options.format === "json") {
         // JSON 格式：适合管道处理
@@ -81,4 +85,5 @@ export function registerScanCommand(program: Command): void {
         }
       }
     });
+  
 }
